@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>목포시 쾌적한 화장실 지도 🚽</title>
+  
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  
+  <style>
+    /* 귀여운 파스텔 톤 테마 스타일 */
+    body {
+      font-family: 'Pretendard', -apple-system, sans-serif;
+      margin: 0;
+      padding: 15px;
+      background-color: #fff8f0;
+      color: #4a3b32;
+    }
+    header {
+      text-align: center;
+      margin-bottom: 12px;
+    }
+    h1 {
+      color: #ff6b81;
+      margin: 0 0 5px 0;
+      font-size: 1.8rem;
+    }
+    .subtitle {
+      color: #8e7d73;
+      font-size: 0.9rem;
+      margin-bottom: 10px;
+    }
+
+    /* 컨트롤바 */
+    .controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .filter-group {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      padding: 8px 12px;
+      border: none;
+      border-radius: 12px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      font-size: 0.85rem;
+    }
+    .btn-filter {
+      background-color: #ffffff;
+      color: #666;
+      border: 1.5px solid #ffe0e3;
+    }
+    .btn-filter.active {
+      background-color: #ff6b81;
+      color: white;
+      border-color: #ff6b81;
+    }
+    .btn-add {
+      background-color: #ff8e53;
+      color: white;
+      box-shadow: 0 4px 10px rgba(255, 142, 83, 0.3);
+    }
+    .btn-add:hover {
+      background-color: #ff7029;
+    }
+    
+    /* 지도 영역 지정 */
+    #map {
+      width: 100%;
+      height: 540px;
+      border-radius: 20px;
+      box-shadow: 0 8px 20px rgba(255, 107, 129, 0.15);
+      border: 3px solid #ffd1d7;
+    }
+
+    /* 마커 스타일 */
+    .custom-icon {
+      font-size: 26px;
+      text-align: center;
+      line-height: 32px;
+      filter: drop-shadow(0 2px 4px rgba(0,0,0,0.2));
+    }
+
+    /* Leaflet 팝업 스타일 커스텀 */
+    .leaflet-popup-content-wrapper {
+      border-radius: 16px;
+      padding: 5px;
+    }
+    .popup-box {
+      width: 220px;
+      max-height: 280px;
+      overflow-y: auto;
+    }
+    .review-item {
+      background: #fff8f0;
+      border-radius: 8px;
+      padding: 6px 8px;
+      margin-top: 5px;
+      font-size: 11px;
+      text-align: left;
+      border-left: 3px solid #ff6b81;
+    }
+
+    /* Modal 모달 창 */
+    .modal {
+      display: none;
+      position: fixed;
+      top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(0,0,0,0.4);
+      justify-content: center;
+      align-items: center;
+      z-index: 1000;
+    }
+    .modal-content {
+      background: white;
+      padding: 20px;
+      border-radius: 20px;
+      width: 90%;
+      max-width: 380px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.15);
+    }
+    .modal-content h3 {
+      margin-top: 0;
+      color: #ff6b81;
+    }
+    .form-group {
+      margin-bottom: 12px;
+    }
+    .form-group label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: bold;
+      margin-bottom: 4px;
+    }
+    .form-group input, .form-group select, .form-group textarea {
+      width: 100%;
+      padding: 8px;
+      border: 1.5px solid #ffd1d7;
+      border-radius: 8px;
+      box-sizing: border-box;
+    }
+    .modal-btns {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 15px;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>🚽 목포시 장(腸) 평화 지도</h1>
+    <p class="subtitle">장이 약한 모두를 위한 목포시 가상 화장실 & 유쾌한 리뷰 💩</p>
+  </header>
+
+  <!-- 컨트롤 바 (필터 + 등록 버튼) -->
+  <div class="controls">
+    <div class="filter-group">
+      <button class="btn btn-filter active" onclick="filterMarkers('all', this)">전체보기</button>
+      <button class="btn btn-filter" onclick="filterMarkers('화장실', this)">🚽 화장실</button>
+      <button class="btn btn-filter" onclick="filterMarkers('주유소', this)">⛽ 주유소</button>
+      <button class="btn btn-filter" onclick="filterMarkers('카페', this)">☕ 카페</button>
+    </div>
+    <button class="btn btn-add" onclick="openModal()">➕ 화장실 제보하기</button>
+  </div>
+
+  <!-- 지도 영역 -->
+  <div id="map"></div>
+
+  <!-- 화장실 등록 모달 창 -->
+  <div id="registerModal" class="modal">
+    <div class="modal-content">
+      <h3>✨ 새로운 화장실 제보</h3>
+      <p style="font-size:0.75rem; color:#888;">지도 현재 화면의 중앙 위치 근처에 제보됩니다.</p>
+      
+      <div class="form-group">
+        <label>장소 이름</label>
+        <input type="text" id="placeName" placeholder="예: 평화광장 공용 화장실">
+      </div>
+      <div class="form-group">
+        <label>카테고리</label>
+        <select id="placeCategory">
+          <option value="화장실">🚽 화장실</option>
+          <option value="주유소">⛽ 주유소</option>
+          <option value="카페">☕ 카페</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>첫 리뷰 및 별점</label>
+        <select id="placeRating">
+          <option value="5">⭐⭐⭐⭐⭐ (5.0 / 생명의 구원처)</option>
+          <option value="4">⭐⭐⭐⭐ (4.0 / 매우 쾌적함)</option>
+          <option value="3">⭐⭐⭐ (3.0 / 무난하고 깨끗)</option>
+          <option value="2">⭐⭐ (2.0 / 급할 때만)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>유쾌한 한줄 생존 후기</label>
+        <textarea id="placeDesc" rows="2" placeholder="예: 급하게 들어갔는데 휴지 수량 넉넉하고 향기나요!"></textarea>
+      </div>
+      
+      <div class="modal-btns">
+        <button class="btn btn-filter" onclick="closeModal()">취소</button>
+        <button class="btn btn-add" onclick="addNewPlace()">등록완료</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  
+  <script>
+    // 1. 지도 초기화 (목포 중심점 설정)
+    const map = L.map('map').setView([34.7980, 126.4050], 13);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '© OpenStreetMap'
+    }).addTo(map);
+
+    // 2. 풍부해진 목포시 화장실 & 거점 데이터 (가상 리뷰 포함)
+    const defaultPlaces = [
+      {
+        id: 1, name: "목포역 내부 화장실 🚽", category: "화장실", lat: 34.7913, lng: 126.3886, reports: 0,
+        reviews: [
+          { rating: 5, text: "기차 내리자마자 직행했습니다. 장의 평화를 찾았어요 💩" },
+          { rating: 5, text: "휴지 상시 비치! 칸수도 많아서 줄 안 서도 됨." }
+        ]
+      },
+      {
+        id: 2, name: "평화광장 중앙 공중화장실 🚽", category: "화장실", lat: 34.7820, lng: 126.4350, reports: 0,
+        reviews: [
+          { rating: 4, text: "바다 산책하다 신호 왔을 때 최적의 구원투수!" },
+          { rating: 5, text: "세면대 깔끔하고 비누도 잘 나와요 🌸" }
+        ]
+      },
+      {
+        id: 3, name: "유달산 노적봉 공중화장실 🚽", category: "화장실", lat: 34.7890, lng: 126.3780, reports: 0,
+        reviews: [
+          { rating: 5, text: "등산하다 과민성대장증후군 터졌는데 여기서 살았습니다..." },
+          { rating: 4, text: "관리가 아주 잘 되어있네요!" }
+        ]
+      },
+      {
+        id: 4, name: "북항 노을공원 화장실 🚽", category: "화장실", lat: 34.8140, lng: 126.3720, reports: 0,
+        reviews: [
+          { rating: 5, text: "노을 보다가 긴급상황 발생 시 즉시 이동 가능!" }
+        ]
+      },
+      {
+        id: 5, name: "대반동 해변 산책로 화장실 🚽", category: "화장실", lat: 34.7850, lng: 126.3680, reports: 0,
+        reviews: [
+          { rating: 4, text: "목포대교 보며 마음을 다스리기 좋습니다." }
+        ]
+      },
+      {
+        id: 6, name: "하당 장미공원 화장실 🚽", category: "화장실", lat: 34.7960, lng: 126.4280, reports: 0,
+        reviews: [
+          { rating: 5, text: "장미 향기와 함께 상쾌한 배변 생활 성공!" }
+        ]
+      },
+      {
+        id: 7, name: "목포 알뜰 주유소 ⛽", category: "주유소", lat: 34.7980, lng: 126.3950, reports: 0,
+        reviews: [
+          { rating: 4, text: "24시간 개방이라 새벽에 장 트러블 생겼을 때 오아시스 같은 곳." }
+        ]
+      },
+      {
+        id: 8, name: "석현동 행복 주유소 ⛽", category: "주유소", lat: 34.8150, lng: 126.4250, reports: 0,
+        reviews: [
+          { rating: 4, text: "주차하기 편하고 사장님이 친절하게 화장실 안내해주심." }
+        ]
+      },
+      {
+        id: 9, name: "갓바위 근처 오션뷰 카페 ☕", category: "카페", lat: 34.7890, lng: 126.4210, reports: 0,
+        reviews: [
+          { rating: 5, text: "아메리카노 시키고 화장실 이용했는데 호텔급으로 깨끗함 ✨" }
+        ]
+      },
+      {
+        id: 10, name: "유달산 케이블카 승강장 카페 ☕", category: "카페", lat: 34.7930, lng: 126.3750, reports: 0,
+        reviews: [
+          { rating: 5, text: "디퓨저 향기도 좋고 음악도 나와서 마음 편히 볼일 봄." }
+        ]
+      },
+      {
+        id: 11, name: "목포 종합버스터미널 화장실 🚽", category: "화장실", lat: 34.8115, lng: 126.4180, reports: 0,
+        reviews: [
+          { rating: 4, text: "버스타기 전 필수 방문 코스. 칸 많아서 안심!" }
+        ]
+      },
+      {
+        id: 12, name: "남악 수변공원 인근 카페 ☕", category: "카페", lat: 34.8180, lng: 126.4520, reports: 0,
+        reviews: [
+          { rating: 5, text: "변비 탈출 성공하고 기분 좋게 음료 마셨습니다 ☕" }
+        ]
+      }
+    ];
+
+    // LocalStorage 로드
+    let places = JSON.parse(localStorage.getItem('mokpo_toilets_v2')) || defaultPlaces;
+    let markerObjects = [];
+
+    // 3. 커스텀 아이콘
+    function createEmojiIcon(emoji) {
+      return L.divIcon({
+        html: `<div class="custom-icon">${emoji}</div>`,
+        className: 'emoji-marker',
+        iconSize: [30, 30],
+        iconAnchor: [15, 15]
+      });
+    }
+
+    // 평균 별점 계산 함수
+    function getAvgRating(reviews) {
+      if (!reviews || reviews.length === 0) return "0.0";
+      const sum = reviews.reduce((acc, cur) => acc + Number(cur.rating), 0);
+      return (sum / reviews.length).toFixed(1);
+    }
+
+    // 4. 마커 랜더링
+    function renderMarkers() {
+      markerObjects.forEach(m => map.removeLayer(m.layer));
+      markerObjects = [];
+
+      places.forEach(place => {
+        let emoji = "🚽";
+        if (place.category === "주유소") emoji = "⛽";
+        if (place.category === "카페") emoji = "☕";
+
+        const avgRating = getAvgRating(place.reviews);
+
+        const marker = L.marker([place.lat, place.lng], {
+          icon: createEmojiIcon(emoji)
+        }).addTo(map);
+
+        // 리뷰 HTML 목록 생성
+        let reviewsHTML = place.reviews.map(r => `
+          <div class="review-item">
+            <strong>⭐ ${r.rating}.0</strong> - ${r.text}
+          </div>
+        `).join('');
+
+        const popupContent = `
+          <div class="popup-box">
+            <h4 style="margin:0 0 4px 0; color:#ff6b81; text-align:center;">${place.name}</h4>
+            <p style="margin:0; text-align:center; font-weight:bold; color:#ff8e53; font-size:13px;">
+              평균 ⭐ ${avgRating} / 5.0 (${place.reviews.length}개 리뷰)
+            </p>
+            
+            <div style="margin-top:8px;">
+              <strong style="font-size:11px; color:#666;">💬 유쾌한 생존 리뷰</strong>
+              ${reviewsHTML}
+            </div>
+
+            <!-- 현장에서 바로 한줄 리뷰 추가 -->
+            <div style="margin-top:8px; border-top:1px dashed #ffd1d7; padding-top:6px;">
+              <input type="text" id="quickReview_${place.id}" placeholder="나만의 리뷰 쓰기..." style="width:100%; font-size:10px; padding:4px; box-sizing:border-radius:4px; border:1px solid #ffb6c1; border-radius:4px; margin-bottom:4px;">
+              <div style="display:flex; justify-content:space-between; gap:4px;">
+                <button onclick="addReview(${place.id})" style="background:#ff8e53; color:white; border:none; padding:3px 6px; border-radius:4px; cursor:pointer; font-size:10px; flex:1;">⭐ 리뷰 등록</button>
+                <button onclick="reportPlace(${place.id})" style="background:#ff4757; color:white; border:none; padding:3px 6px; border-radius:4px; cursor:pointer; font-size:10px;">🚨 신고 (${place.reports || 0})</button>
+              </div>
+            </div>
+          </div>
+        `;
+
+        marker.bindPopup(popupContent);
+        
+        markerObjects.push({
+          id: place.id,
+          category: place.category,
+          layer: marker
+        });
+      });
+    }
+
+    // 5. 카테고리 필터링
+    function filterMarkers(category, btnElement) {
+      document.querySelectorAll('.btn-filter').forEach(b => b.classList.remove('active'));
+      btnElement.classList.add('active');
+
+      markerObjects.forEach(item => {
+        if (category === 'all' || item.category === category) {
+          map.addLayer(item.layer);
+        } else {
+          map.removeLayer(item.layer);
+        }
+      });
+    }
+
+    // 6. 현장 간단 리뷰 추가 기능
+    function addReview(id) {
+      const input = document.getElementById(`quickReview_${id}`);
+      if (!input || !input.value.trim()) {
+        alert('리뷰 내용을 입력해주세요!');
+        return;
+      }
+
+      const place = places.find(p => p.id === id);
+      if (place) {
+        place.reviews.push({
+          rating: 5, // 기본 5점 부여
+          text: input.value.trim()
+        });
+        saveAndRefresh();
+        alert('🎉 생존 리뷰가 추가되었습니다!');
+      }
+    }
+
+    // 7. 신고 기능 (3회 이상 누적 시 자동 삭제)
+    function reportPlace(id) {
+      const place = places.find(p => p.id === id);
+      if (place) {
+        place.reports = (place.reports || 0) + 1;
+        
+        if (place.reports >= 3) {
+          alert('🚨 신고가 3회 이상 누적되어 허위 정보로 판단, 삭제되었습니다.');
+          places = places.filter(p => p.id !== id);
+        } else {
+          alert(`신고가 접수되었습니다. (현재 신고 수: ${place.reports}회)`);
+        }
+        
+        saveAndRefresh();
+      }
+    }
+
+    // 8. 신규 제보 등록 기능
+    function addNewPlace() {
+      const name = document.getElementById('placeName').value;
+      const category = document.getElementById('placeCategory').value;
+      const rating = Number(document.getElementById('placeRating').value);
+      const desc = document.getElementById('placeDesc').value;
+
+      if (!name || !desc) {
+        alert('장소 이름과 후기를 입력해주세요!');
+        return;
+      }
+
+      const center = map.getCenter();
+      const newPlace = {
+        id: Date.now(),
+        name: name,
+        category: category,
+        lat: center.lat + (Math.random() - 0.5) * 0.003,
+        lng: center.lng + (Math.random() - 0.5) * 0.003,
+        reports: 0,
+        reviews: [
+          { rating: rating, text: desc }
+        ]
+      };
+
+      places.push(newPlace);
+      saveAndRefresh();
+      closeModal();
+      
+      document.getElementById('placeName').value = '';
+      document.getElementById('placeDesc').value = '';
+      alert('🎉 새로운 위치와 리뷰가 등록되었습니다!');
+    }
+
+    function saveAndRefresh() {
+      localStorage.setItem('mokpo_toilets_v2', JSON.stringify(places));
+      renderMarkers();
+    }
+
+    function openModal() { document.getElementById('registerModal').style.display = 'flex'; }
+    function closeModal() { document.getElementById('registerModal').style.display = 'none'; }
+
+    // 초기 랜더링
+    renderMarkers();
+  </script>
+</body>
+</html>
